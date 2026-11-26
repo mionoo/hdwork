@@ -52,6 +52,7 @@ function CatalogStatus({ error, retry }: { error: string; retry: () => void }) {
 export function RoomOrdersRoute() {
   const { user } = useAuth()
   const [params] = useSearchParams()
+  const navigate = useNavigate()
   if (params.get("pantau") === "1") {
     return <MonitoredOrders key={user?.id} />
   }
@@ -60,7 +61,15 @@ export function RoomOrdersRoute() {
     return <RoomOrders key={`${user?.id}:${roomId}`} roomId={roomId} />
   }
   const remembered = roomId === null && user ? readActiveOrderRoom(user.id) : null
-  return <Navigate to={remembered ? `/orders?room=${remembered}` : "/breakout-room"} replace />
+  if (remembered) {
+    const next = new URLSearchParams(params)
+    next.set("room", remembered)
+    return <Navigate to={`/orders?${next}`} replace />
+  }
+  return <OrdersPage controls={<>
+    <Button variant="outline" onClick={() => navigate("/breakout-room")}>Pilih ruang</Button>
+    <Button variant="outline" onClick={() => navigate(monitorPath)}>Pantau grup</Button>
+  </>} monitorEmptyMessage="Pilih ruang atau grup yang ingin dipantau untuk melihat antrean aktif." />
 }
 
 function RoomOrders({ roomId }: { roomId: string }) {

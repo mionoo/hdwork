@@ -49,6 +49,25 @@ async function getAllOrders(filters, currentUser) {
   );
 }
 
+async function searchOrders({ q, page }, user) {
+  const query = typeof q === "string" ? q.trim() : "";
+  const exactId = /^#[1-9]\d{0,15}$/.test(query);
+  const term = exactId ? query.slice(1) : query;
+  const pageNumber = page === undefined ? 1
+    : typeof page === "string" && /^[1-9]\d*$/.test(page) ? Number(page) : NaN;
+  const offset = (pageNumber - 1) * 20;
+  if ((!exactId && term.length < 3) || term.length > 128 || !Number.isSafeInteger(offset)) {
+    throw Object.assign(new Error("Masukkan 3–128 karakter atau ID order seperti #42. Halaman harus valid."), { statusCode: 400 });
+  }
+  if (user.role === "SUPER_ADMIN") return orderRepository.searchOrders({ term, exactId, offset });
+  const cityId = Number(user.city_id);
+  if (!["HD", "ADMIN"].includes(user.role) || !Number.isSafeInteger(cityId) || cityId < 1) {
+    throw Object.assign(new Error("Anda tidak memiliki akses pencarian order."), { statusCode: 403 });
+  }
+  const segmentIds = user.role === "HD" ? await orderRepository.getUserSegmentIds(user.id) : undefined;
+  return orderRepository.searchOrders({ term, exactId, offset, cityId, segmentIds });
+}
+
 async function getOrderById(id, currentUser) {
   const order =
     await orderRepository.getOrderById(id);
@@ -268,6 +287,7 @@ async function canAccessOrder(order, currentUser) {
 }
 
 module.exports = {
+  searchOrders,
   getAllOrders,
   getOrderById,
   claimOrder,

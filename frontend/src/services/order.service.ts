@@ -451,3 +451,20 @@ export async function completeOrder(
 
   return { ...result.data, message: result.message }
 }
+
+export type OrderSearchResult = Pick<Order,
+  "id" | "ticket_number" | "service_number" | "status" | "order_type" | "telegram_group" | "created_at"
+> & { match_field: string; match_value: string | null }
+
+export type OrderSearchPage = { orders: OrderSearchResult[]; has_more: boolean }
+
+export async function searchOrders(token: string, term: string, page: number, signal: AbortSignal): Promise<OrderSearchPage> {
+  const params = new URLSearchParams({ q: term, page: String(page) })
+  const response = await fetch(`${API_URL}/orders/search?${params}`, {
+    signal,
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.message || "Pencarian order gagal.")
+  return result.data
+}

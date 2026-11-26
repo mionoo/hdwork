@@ -17,6 +17,7 @@ const replyUpload = multer({
 router.use(authMiddleware);
 
 router.get("/", orderController.getAllOrders);
+router.get("/search", orderController.searchOrders);
 router.get("/:id/source-photos/:photoId", orderController.getSourcePhoto);
 router.get("/:id/conversation-media/:messageId", orderController.getConversationMedia);
 router.get("/:id/conversation-deliveries/:deliveryId", orderController.getConversationReplyDelivery);

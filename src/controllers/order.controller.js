@@ -117,6 +117,19 @@ async function getSourcePhoto(req, res) {
   }
 }
 
+async function searchOrders(req, res) {
+  try {
+    const data = await orderService.searchOrders(req.query, req.user);
+    return res.json({ success: true, data });
+  } catch (error) {
+    if (!error.statusCode) console.error("Pencarian order gagal:", error.code);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.statusCode ? error.message : "Pencarian order gagal. Coba kata kunci yang lebih spesifik.",
+    });
+  }
+}
+
 async function getAllOrders(req, res) {
   try {
     const {
@@ -473,6 +486,7 @@ async function getOrderDetail(req, res) {
 }
 
 module.exports = {
+  searchOrders,
   getSourcePhoto,
   getConversationMedia,
   replyToConversation,

@@ -127,6 +127,76 @@ async function getAllOrders(filters = {}) {
   return rows;
 }
 
+const orderSearchFields = [
+  ["id", "CAST(o.id AS CHAR)"],
+  ["ticket", "o.ticket_number"],
+  ["service", "o.service_number"],
+  ["old_serial", "o.old_ont_serial"],
+  ["new_serial", "o.new_ont_serial"],
+  ["sto", "o.sto"],
+  ["valin", "o.valin_id"],
+  ["group", "tg.name"],
+  ["owner", "u.name"],
+  ["description", "o.description"],
+  ["message", "o.raw_message"],
+];
+const orderSearchIdentifiers = orderSearchFields.slice(0, 7);
+
+async function searchOrders({ term, exactId, offset, cityId, segmentIds }) {
+  const limit = 20;
+  if (segmentIds?.length === 0) return { orders: [], has_more: false };
+  const escaped = term.replace(/[!%_]/g, "!$&");
+  const exactMatch = (field) => `${field} = needle.term`;
+  const contains = (field) => `${field} LIKE needle.pattern ESCAPE '!'`;
+  const exact = orderSearchIdentifiers.map(([, field]) => exactMatch(field)).join(" OR ");
+  const matchField = [
+    ...orderSearchIdentifiers.map(([key, field]) => `WHEN ${exactMatch(field)} THEN '${key}'`),
+    ...orderSearchFields.map(([key, field]) => `WHEN ${contains(field)} THEN '${key}'`),
+  ].join(" ");
+  const snippets = ["description", "message"].map((key) => {
+    const [, field] = orderSearchFields.find(([name]) => name === key);
+    return `WHEN '${key}' THEN SUBSTRING(${field}, GREATEST(1, LOCATE(LOWER(needle.term), LOWER(${field})) - 32), 160)`;
+  }).join(" ");
+  const values = [term, `%${escaped}%`];
+  const conditions = [];
+  if (cityId !== undefined) {
+    conditions.push("tg.city_id = ?");
+    values.push(cityId);
+  }
+  if (segmentIds) {
+    conditions.push(`tg.segment_id IN (${segmentIds.map(() => "?").join(",")})`);
+    values.push(...segmentIds);
+  }
+  if (exactId) {
+    conditions.push("o.id = ?");
+    values.push(term);
+  } else {
+    conditions.push(`(${orderSearchFields.map(([, field]) => contains(field)).join(" OR ")})`);
+  }
+
+  const [rows] = await pool.query(
+    `SELECT /*+ MAX_EXECUTION_TIME(8000) */
+       o.id, o.ticket_number, o.service_number, o.status, o.created_at,
+       tg.name AS telegram_group, ot.code AS order_type,
+       CASE ${matchField} END AS match_field,
+       CASE (CASE ${matchField} END)
+         ${orderSearchFields.filter(([key]) => !["description", "message"].includes(key))
+           .map(([key, field]) => `WHEN '${key}' THEN ${field}`).join(" ")}
+         ${snippets}
+       END AS match_value
+     FROM orders o
+     JOIN telegram_groups tg ON tg.id = o.telegram_group_id
+     JOIN order_types ot ON ot.id = o.order_type_id
+     LEFT JOIN users u ON u.id = o.performance_owner_id
+     CROSS JOIN (SELECT ? AS term, ? AS pattern) AS needle
+     WHERE ${conditions.join(" AND ")}
+     ORDER BY CASE WHEN ${exact} THEN 0 ELSE 1 END, o.created_at DESC, o.id DESC
+     LIMIT ? OFFSET ?`,
+    [...values, limit + 1, offset],
+  );
+  return { orders: rows.slice(0, limit), has_more: rows.length > limit };
+}
+
 async function getUserSegmentIds(userId) {
   const [rows] = await pool.query(
     `
@@ -1532,6 +1602,7 @@ async function getOrderDetail(orderId) {
 
 
 module.exports = {
+  searchOrders,
   getAllOrders,
   getUserSegmentIds,
   getOrderById,

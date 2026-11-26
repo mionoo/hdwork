@@ -9,10 +9,11 @@ import { MessageSquare } from "lucide-react"
 import { io } from "socket.io-client"
 import { API_BASE_URL } from "@/config/api"
 
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 
 import { Button } from "@/components/ui/button"
 import OrderCompletionStatus from "@/components/OrderCompletionStatus"
+import OrderSearch from "@/components/OrderSearch"
 import OrderStatusBadge from "@/components/OrderStatusBadge"
 import OrderSourcePhotos from "@/components/OrderSourcePhotos"
 import OrderTelegramConversation from "@/components/OrderTelegramConversation"
@@ -71,6 +72,8 @@ export default function OrdersPage({ room, onLeaveRoom, controls, picker, monito
   const { token, user } = useAuth()
   const { pending, entries, retry, complete: completeTrackedOrder, acknowledge, applyUpdates, revision } = useOrderCompletion()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const searching = Boolean(params.get("q")?.trim())
 
   const [orders, setOrders] =
     useState<Order[]>([])
@@ -406,14 +409,14 @@ export default function OrdersPage({ room, onLeaveRoom, controls, picker, monito
   }
 
   return (
-    <div className="min-h-screen bg-muted p-6">
+    <div className="min-h-screen bg-muted p-4 sm:p-6">
       <div className="mx-auto max-w-7xl space-y-6">
 
-        <div className="sticky top-0 z-20 -mx-6 border-b bg-muted/95 px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-muted/75">
+        <div className="sticky top-0 z-20 -mx-4 border-b bg-muted/95 px-4 py-3 sm:-mx-6 sm:px-6 backdrop-blur supports-[backdrop-filter]:bg-muted/75">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-3xl font-semibold wrap-anywhere">Orders · {room?.name ?? "Pantau grup"}</h1>
-              <p className="text-muted-foreground">{room?.context ?? "Lihat antrean order dari beberapa grup sekaligus."}</p>
+              <h1 className="text-3xl font-semibold wrap-anywhere">Orders{room ? ` · ${room.name}` : monitoredGroups ? " · Pantau grup" : ""}</h1>
+              <p className="text-muted-foreground">{room?.context ?? (monitoredGroups ? "Lihat antrean order dari beberapa grup sekaligus." : "Cari riwayat atau pilih ruang untuk melihat antrean aktif.")}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <OrderNotificationSettings settings={soundSettings} ready={soundReady} onSave={saveSound}
@@ -429,7 +432,7 @@ export default function OrdersPage({ room, onLeaveRoom, controls, picker, monito
             {error}
           </p>
         )}
-        {loadError && <p role="alert" className="text-destructive">{loadError} <button type="button" className="underline" onClick={() => void loadOrders()}>Coba lagi</button></p>}
+        {!searching && loadError && <p role="alert" className="text-destructive">{loadError} <button type="button" className="underline" onClick={() => void loadOrders()}>Coba lagi</button></p>}
 
         {successMessage && (
           <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-400">
@@ -443,11 +446,12 @@ export default function OrdersPage({ room, onLeaveRoom, controls, picker, monito
           </p>
         )}
 
+        <OrderSearch token={token} />
         {picker}
-        {!scope && <p className="text-sm text-muted-foreground">{monitorEmptyMessage}</p>}
-        {scope && loading && <p role="status" className="text-sm text-muted-foreground">Memuat order…</p>}
+        {!searching && !scope && <p className="text-sm text-muted-foreground">{monitorEmptyMessage}</p>}
+        {!searching && scope && loading && <p role="status" className="text-sm text-muted-foreground">Memuat order…</p>}
 
-        {scope && !loading && <Card>
+        {!searching && scope && !loading && <Card>
           <CardHeader>
             <CardTitle>
               Order List

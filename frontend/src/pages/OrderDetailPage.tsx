@@ -60,7 +60,10 @@ export default function OrderDetailPage() {
   const completion = entries.find((entry) => entry.order.id === Number(id));
   const isCompleting = completion?.state === "saving";
   const navigate = useNavigate();
-  const { roomId, monitoring } = useLocation().state ?? {};
+  const { roomId, monitoring, orderSearchReturn } = useLocation().state ?? {};
+  const backToOrders = typeof orderSearchReturn === "string" && orderSearchReturn.startsWith("/orders?")
+    ? orderSearchReturn
+    : monitoring ? "/orders?pantau=1" : roomId ? `/orders?room=${roomId}` : "/orders";
 
   const [detail, setDetail] = useState<OrderDetail | null>(null);
 
@@ -489,7 +492,7 @@ export default function OrderDetailPage() {
             </Button>
           )}
 
-          <Button variant="outline" onClick={() => navigate(monitoring ? "/orders?pantau=1" : roomId ? `/orders?room=${roomId}` : "/orders")}>
+          <Button variant="outline" onClick={() => navigate(backToOrders)}>
             Kembali
           </Button>
         </div>
