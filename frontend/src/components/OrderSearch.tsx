@@ -5,7 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import OrderStatusBadge from "@/components/OrderStatusBadge"
-import { searchOrders, type OrderSearchPage } from "@/services/order.service"
+import { searchOrders, type OrderSearchPage, type OrderTelegramSender } from "@/services/order.service"
 
 const matchLabels: Record<string, string> = {
   id: "ID order",
@@ -19,6 +19,35 @@ const matchLabels: Record<string, string> = {
   owner: "Nama petugas",
   description: "Keterangan",
   message: "Pesan asli",
+}
+
+const orderDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" })
+const orderTime = new Intl.DateTimeFormat("id-ID", {
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Jakarta",
+})
+
+function OrderCreatedAt({ value }: { value: string }) {
+  const date = new Date(value)
+  if (!value || !Number.isFinite(date.getTime())) return <span className="text-muted-foreground">—</span>
+  return (
+    <time dateTime={date.toISOString()} className="block whitespace-nowrap tabular-nums">
+      <span className="block">{orderDate.format(date)}</span>
+      <span className="block text-xs text-muted-foreground">{orderTime.format(date)} WIB</span>
+    </time>
+  )
+}
+
+function TelegramSender({ sender }: { sender?: OrderTelegramSender }) {
+  const handle = sender?.username
+    ? `@${sender.username}`
+    : sender?.id ? `${sender.kind === "chat" ? "ID chat" : "ID Telegram"} ${sender.id}` : null
+  return (
+    <div className="wrap-anywhere">
+      {sender?.name && <p>{sender.name}</p>}
+      {handle && <p className={sender?.name ? "text-xs text-muted-foreground" : undefined}>{handle}</p>}
+      {!sender?.name && !handle && <span className="text-muted-foreground">—</span>}
+    </div>
+  )
 }
 
 export default function OrderSearch({ token }: { token: string | null }) {
@@ -118,6 +147,8 @@ export default function OrderSearch({ token }: { token: string | null }) {
                   <th scope="col" className="p-3">Order</th>
                   <th scope="col" className="p-3">Grup asal</th>
                   <th scope="col" className="p-3">Status</th>
+                  <th scope="col" className="p-3">Dibuat</th>
+                  <th scope="col" className="p-3">Pengirim Telegram</th>
                   <th scope="col" className="p-3">Cocok di</th>
                   <th scope="col" className="p-3">Aksi</th>
                 </tr></thead>
@@ -132,6 +163,14 @@ export default function OrderSearch({ token }: { token: string | null }) {
                   </td>
                   <td role="cell" className="col-span-2 text-muted-foreground sm:p-3 sm:text-foreground">{order.telegram_group}</td>
                   <td role="cell" className="col-start-2 row-start-1 justify-self-end whitespace-nowrap sm:p-3"><OrderStatusBadge status={order.status} /></td>
+                  <td role="cell" className="col-span-2 sm:p-3">
+                    <p aria-hidden="true" className="text-xs text-muted-foreground sm:hidden">Dibuat</p>
+                    <OrderCreatedAt value={order.created_at} />
+                  </td>
+                  <td role="cell" className="col-span-2 sm:p-3">
+                    <p aria-hidden="true" className="text-xs text-muted-foreground sm:hidden">Pengirim Telegram</p>
+                    <TelegramSender sender={order.telegram_sender} />
+                  </td>
                   <td role="cell" className="self-center sm:max-w-56 sm:min-w-32 sm:p-3">
                     <p className="text-xs text-muted-foreground">{matchLabels[order.match_field]}</p>
                     <p className="line-clamp-2 wrap-anywhere">{order.match_value}</p>

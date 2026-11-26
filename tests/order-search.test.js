@@ -50,7 +50,8 @@ test("MySQL finds all formats, matches legacy text, ranks and paginates within a
     CREATE TABLE orders (
       id INT PRIMARY KEY, telegram_group_id INT, order_type_id INT, performance_owner_id INT NULL,
       ticket_number VARCHAR(64), service_number VARCHAR(64), old_ont_serial VARCHAR(64), new_ont_serial VARCHAR(64),
-      sto VARCHAR(16), valin_id VARCHAR(64), description TEXT, raw_message TEXT, status VARCHAR(20), created_at DATETIME
+      sto VARCHAR(16), valin_id VARCHAR(64), description TEXT, raw_message TEXT, status VARCHAR(20), created_at DATETIME,
+      telegram_username VARCHAR(64), telegram_user_id BIGINT, metadata TEXT
     );
     INSERT INTO telegram_groups VALUES (1,1,2,'Logic'),(2,1,2,'Kawal'),(3,2,2,'Kota lain'),(4,1,3,'Segmen lain');
     INSERT INTO order_types VALUES (1,'CONFIG'),(2,'REQ'),(3,'ASSIGN');
@@ -67,6 +68,12 @@ test("MySQL finds all formats, matches legacy text, ranks and paginates within a
   await add({ id: 4, group: 3, ticket: "INC55357615" });
   await add({ id: 5, group: 4, ticket: "INC55357615" });
   for (let id = 6; id < 29; id++) await add({ id, ticket: "INC553576150" + id });
+  await connection.query("UPDATE orders SET telegram_username = ?, telegram_user_id = ?, metadata = ? WHERE id = 1",
+    ["fajar", "9007199254740993", JSON.stringify({ telegram_sender: { name: "Fajar Choirul Anwar" } })]);
+  await connection.query("UPDATE orders SET telegram_user_id = 18, metadata = 'legacy text' WHERE id = 2");
+  await connection.query("UPDATE orders SET telegram_username = ?, metadata = ? WHERE id = 3", [
+    "anonymous_bot", JSON.stringify({ telegram_sender: { kind: "chat", name: "Grup Kawal", id: "-100123" } }),
+  ]);
 
   const repository = load(require.resolve("../src/repositories/order.repository"), { "../config/database": connection });
   const service = loadService(repository);
@@ -76,6 +83,11 @@ test("MySQL finds all formats, matches legacy text, ranks and paginates within a
   assert.equal(first.has_more, true);
   assert.deepEqual(first.orders.slice(0, 3).map((order) => order.order_type), ["ASSIGN", "REQ", "CONFIG"]);
   assert.deepEqual(first.orders.slice(0, 3).map((order) => order.status), ["DONE", "IN_PROGRESS", "DONE"]);
+  assert.deepEqual(first.orders.slice(0, 3).map((order) => order.telegram_sender), [
+    { kind: "chat", name: "Grup Kawal", username: null, id: "-100123" },
+    { kind: "user", name: null, username: null, id: "18" },
+    { kind: "user", name: "Fajar Choirul Anwar", username: "fajar", id: "9007199254740993" },
+  ]);
   assert.equal(first.orders.some((order) => [4, 5].includes(order.id)), false);
   const second = await service.searchOrders({ q: "INC55357615", page: "2" }, hd);
   assert.equal(second.has_more, false);

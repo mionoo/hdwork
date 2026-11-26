@@ -58,6 +58,19 @@ test('missing active type rolls back, duplicate messages are harmless, and trans
   assert.equal(transient.state.released, 1);
 });
 
+test('incoming orders snapshot the full sender profile and preserve format metadata', async () => {
+  const { state, payload, run } = fixture();
+  payload.message.from = { id: 7, first_name: 'Fajar Choirul', last_name: 'Anwar', username: 'fajar' };
+  payload.metadata = { crew: 'F5RKT2XX' };
+
+  await run();
+  assert.deepEqual(JSON.parse(state.queries[1].params[4]), {
+    crew: 'F5RKT2XX',
+    telegram_sender: { name: 'Fajar Choirul Anwar' },
+  });
+  assert.deepEqual(state.queries[1].params.slice(11, 13), [7, 'fajar']);
+});
+
 test('archived groups and existing albums create no new order', async () => {
   const inactive = fixture({ active: false });
   assert.equal(await inactive.run(), null);

@@ -452,9 +452,16 @@ export async function completeOrder(
   return { ...result.data, message: result.message }
 }
 
+export type OrderTelegramSender = {
+  kind: "user" | "chat"
+  name: string | null
+  username: string | null
+  id: string | null
+}
+
 export type OrderSearchResult = Pick<Order,
   "id" | "ticket_number" | "service_number" | "status" | "order_type" | "telegram_group" | "created_at"
-> & { match_field: string; match_value: string | null }
+> & { match_field: string; match_value: string | null; telegram_sender?: OrderTelegramSender }
 
 export type OrderSearchPage = { orders: OrderSearchResult[]; has_more: boolean }
 

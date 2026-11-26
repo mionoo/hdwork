@@ -142,6 +142,23 @@ const orderSearchFields = [
 ];
 const orderSearchIdentifiers = orderSearchFields.slice(0, 7);
 
+function searchResultWithSender({ sender_snapshot, telegram_username, sender_user_id, ...order }) {
+  let snapshot = sender_snapshot;
+  if (typeof snapshot === "string") {
+    try { snapshot = JSON.parse(snapshot); } catch { snapshot = null; }
+  }
+  const isChat = snapshot?.kind === "chat";
+  return {
+    ...order,
+    telegram_sender: {
+      kind: isChat ? "chat" : "user",
+      name: snapshot?.name || null,
+      username: (isChat ? snapshot.username : telegram_username) || null,
+      id: (isChat ? snapshot.id : sender_user_id) || null,
+    },
+  };
+}
+
 async function searchOrders({ term, exactId, offset, cityId, segmentIds }) {
   const limit = 20;
   if (segmentIds?.length === 0) return { orders: [], has_more: false };
@@ -178,6 +195,9 @@ async function searchOrders({ term, exactId, offset, cityId, segmentIds }) {
     `SELECT /*+ MAX_EXECUTION_TIME(8000) */
        o.id, o.ticket_number, o.service_number, o.status, o.created_at,
        tg.name AS telegram_group, ot.code AS order_type,
+       o.telegram_username, CAST(o.telegram_user_id AS CHAR) AS sender_user_id,
+       CASE WHEN JSON_VALID(o.metadata)
+         THEN JSON_EXTRACT(o.metadata, '$.telegram_sender') END AS sender_snapshot,
        CASE ${matchField} END AS match_field,
        CASE (CASE ${matchField} END)
          ${orderSearchFields.filter(([key]) => !["description", "message"].includes(key))
@@ -194,7 +214,7 @@ async function searchOrders({ term, exactId, offset, cityId, segmentIds }) {
      LIMIT ? OFFSET ?`,
     [...values, limit + 1, offset],
   );
-  return { orders: rows.slice(0, limit), has_more: rows.length > limit };
+  return { orders: rows.slice(0, limit).map(searchResultWithSender), has_more: rows.length > limit };
 }
 
 async function getUserSegmentIds(userId) {
@@ -458,6 +478,15 @@ async function createIncomingOrder({
   valinId,
   metadata,
 }) {
+  const senderChat = message.sender_chat;
+  const senderName = senderChat
+    ? senderChat.title?.trim()
+    : [message.from?.first_name, message.from?.last_name].map((name) => name?.trim()).filter(Boolean).join(" ");
+  const sender = senderChat
+    ? { kind: "chat", name: senderName || null, username: senderChat.username || null, id: senderChat.id == null ? null : String(senderChat.id) }
+    : senderName ? { name: senderName } : null;
+  const orderMetadata = sender ? { ...metadata, telegram_sender: sender } : metadata || {};
+
   const timings = {};
   async function measure(phase, work) {
     const start = Date.now();
@@ -498,7 +527,7 @@ async function createIncomingOrder({
       `,
       [
         ticketNumber || null, serviceNumber || null, description, message.text || message.caption || "",
-        JSON.stringify(metadata || {}), oldOntSerial || null, newOntSerial || null,
+        JSON.stringify(orderMetadata), oldOntSerial || null, newOntSerial || null,
         sto || null, valinId || null, message.chat.id, message.message_id,
         message.from?.id || null, message.from?.username || null, group.id,
         message.media_group_id || null, orderType,
