@@ -36,9 +36,10 @@ export type AdminReport = {
   performers: Array<{ name: string; completed_orders: number }>
 }
 
-async function dashboardRequest<T>(token: string, path: string): Promise<T> {
+async function dashboardRequest<T>(token: string, path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_URL}/dashboard/${path}`, {
     headers: { Authorization: `Bearer ${token}` },
+    signal,
   })
 
   const result = await response.json()
@@ -70,4 +71,35 @@ export function getTeamMembers(token: string, cityId = ""): Promise<TeamMember[]
 
 export function getAdminReport(token: string, cityId = ""): Promise<AdminReport> {
   return dashboardRequest(token, `reports${cityId ? `?city_id=${cityId}` : ""}`)
+}
+
+export type WorkPeriod = "day" | "week" | "month"
+
+export type WorkResults = {
+  scope: "personal" | "team"
+  city_name: string
+  start: number
+  end: number
+  total: number
+  points: number
+  buckets: { start: number; end: number; total: number }[]
+  by_type: { code: string; total: number }[]
+  filtered_total: number
+  orders: {
+    id: number; type: string; ticket_number: string | null; service_number: string | null
+    telegram_group: string; completed_at: number; points: number; can_open: boolean
+  }[]
+  staff: { id: number | null; name: string; total: number; points: number }[]
+  page_size: number
+}
+
+export function getWorkResults(
+  token: string,
+  filters: { period: WorkPeriod; cityId: string; type: string; page: number },
+  signal: AbortSignal,
+): Promise<WorkResults> {
+  const params = new URLSearchParams({ period: filters.period, page: String(filters.page) })
+  if (filters.cityId) params.set("city_id", filters.cityId)
+  if (filters.type) params.set("type", filters.type)
+  return dashboardRequest(token, `work-results?${params}`, signal)
 }

@@ -60,8 +60,10 @@ export default function OrderDetailPage() {
   const completion = entries.find((entry) => entry.order.id === Number(id));
   const isCompleting = completion?.state === "saving";
   const navigate = useNavigate();
-  const { roomId, monitoring, orderSearchReturn } = useLocation().state ?? {};
-  const backToOrders = typeof orderSearchReturn === "string" && orderSearchReturn.startsWith("/orders?")
+  const { roomId, monitoring, orderSearchReturn, dashboardReturn } = useLocation().state ?? {};
+  const backToOrders = typeof dashboardReturn === "string" && (dashboardReturn === "/dashboard" || dashboardReturn.startsWith("/dashboard?"))
+    ? dashboardReturn
+    : typeof orderSearchReturn === "string" && orderSearchReturn.startsWith("/orders?")
     ? orderSearchReturn
     : monitoring ? "/orders?pantau=1" : roomId ? `/orders?room=${roomId}` : "/orders";
 

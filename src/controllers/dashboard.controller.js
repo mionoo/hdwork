@@ -66,7 +66,21 @@ async function getReports(req, res) {
   }
 }
 
+async function getWorkResults(req, res) {
+  try {
+    const data = await dashboardService.getWorkResults(req.user.id, req.query);
+    return res.json({ success: true, data });
+  } catch (error) {
+    if (!error.statusCode) console.error("Gagal mengambil hasil pekerjaan:", error.code);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.statusCode ? error.message : "Hasil pekerjaan gagal dimuat.",
+    });
+  }
+}
+
 module.exports = {
+  getWorkResults,
   getSummary,
   getCities,
   getTeam,

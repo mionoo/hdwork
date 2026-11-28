@@ -1,4 +1,5 @@
 const pool = require("../config/database");
+const { dashboardPeriod } = require("../services/dashboard-period");
 
 async function getCurrentUser(userId) {
   const [rows] = await pool.query(
@@ -316,7 +317,100 @@ async function getReports(userId, requestedCityId) {
   };
 }
 
+async function getWorkResults(userId, city, period, type, page) {
+  const user = await getCurrentUser(userId);
+  const cityId = resolveCityScope(user, city);
+  const personal = user.role === "HD";
+  const { start, end, step, bucketCount, today } = dashboardPeriod(period);
+  const filters = ["o.status = 'DONE'", "o.completed_at >= FROM_UNIXTIME(?)", "o.completed_at < FROM_UNIXTIME(?)"];
+  const params = [start, end];
+  if (cityId !== null) {
+    filters.push("tg.city_id = ?");
+    params.push(cityId);
+  }
+  if (personal) {
+    filters.push("o.performance_owner_id = ?");
+    params.push(user.id);
+  }
+
+  const matchingOrders = `
+    FROM orders o
+    JOIN telegram_groups tg ON tg.id = o.telegram_group_id
+    JOIN order_types ot ON ot.id = o.order_type_id
+    ${personal ? "" : "LEFT JOIN users worker ON worker.id = o.performance_owner_id"}
+    WHERE ${filters.join(" AND ")}
+  `;
+  // UNIX_TIMESTAMP and FROM_UNIXTIME use the MySQL session zone, like completed_at writes.
+  const owner = personal ? "NULL" : "o.performance_owner_id";
+  const [groups] = await pool.query(`
+    SELECT FLOOR((UNIX_TIMESTAMP(o.completed_at) - ?) / ?) AS bucket,
+           ot.code AS type, ${owner} AS owner_id,
+           ${personal ? "NULL" : "MAX(worker.name)"} AS owner_name,
+           COUNT(*) AS total, COALESCE(SUM(o.point_value), 0) AS points
+    ${matchingOrders}
+    GROUP BY bucket, ot.code${personal ? "" : ", o.performance_owner_id"}
+  `, [start, step, ...params]);
+
+  const kinds = new Map([["CONFIG", 0], ["REQ", 0], ["ASSIGN", 0]]);
+  const buckets = Array.from({ length: bucketCount }, (_, index) => ({
+    start: start + index * step,
+    end: Math.min(start + (index + 1) * step, end),
+    total: 0,
+  }));
+  const workers = new Map();
+  let total = 0;
+  let points = 0;
+  let filteredTotal = 0;
+  for (const row of groups) {
+    const count = Number(row.total);
+    const earned = Number(row.points);
+    total += count;
+    points += earned;
+    buckets[Number(row.bucket)].total += count;
+    kinds.set(row.type, (kinds.get(row.type) ?? 0) + count);
+    if (type && type !== row.type) continue;
+    filteredTotal += count;
+    if (personal) continue;
+    const worker = workers.get(row.owner_id) ?? {
+      id: row.owner_id, name: row.owner_name || "Petugas tidak tercatat", total: 0, points: 0,
+    };
+    worker.total += count;
+    worker.points += earned;
+    workers.set(row.owner_id, worker);
+  }
+
+  const pageSize = 20;
+  const offset = (page - 1) * pageSize;
+  let orders = [];
+  let staff = [];
+  if (personal && filteredTotal > offset) {
+    const [rows] = await pool.query(`
+      SELECT o.id, ot.code AS type, o.ticket_number, o.service_number, tg.name AS telegram_group,
+             UNIX_TIMESTAMP(o.completed_at) AS completed_at, o.point_value AS points,
+             EXISTS(SELECT 1 FROM user_segments us WHERE us.user_id = ? AND us.segment_id = tg.segment_id) AS can_open
+      ${matchingOrders}
+      ${type ? "AND ot.code = ?" : ""}
+      ORDER BY o.completed_at DESC, o.id DESC
+      LIMIT ? OFFSET ?
+    `, [user.id, ...params, ...(type ? [type] : []), pageSize, offset]);
+    orders = rows.map((row) => ({ ...row, completed_at: Number(row.completed_at), points: Number(row.points), can_open: Boolean(row.can_open) }));
+  }
+  if (!personal) {
+    staff = [...workers.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id"));
+  }
+
+  return {
+    scope: personal ? "personal" : "team",
+    city_name: cityId === null ? "Semua kota" : cityId === Number(user.city_id) && user.city_name ? user.city_name : await getCityName(cityId),
+    start, end: today + 86400, total, points, buckets,
+    by_type: [...kinds].map(([code, count]) => ({ code, total: count })),
+    filtered_total: filteredTotal,
+    orders, staff, page_size: pageSize,
+  };
+}
+
 module.exports = {
+  getWorkResults,
   getSummary,
   getCities,
   getTeam,
