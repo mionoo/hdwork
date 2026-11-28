@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useAuth } from "@/contexts/AuthContext"
 import {
@@ -118,20 +118,19 @@ function WorkDetails({ data, type, page, returnPath, onPage, onClear }: {
                 <tr>
                   <th scope="col" className="px-2 py-2">{personal ? "Order" : "Petugas HD"}</th>
                   <th scope="col" className="px-2 py-2">{personal ? "Diselesaikan" : "Order selesai"}</th>
-                  <th scope="col" className="px-2 py-2 text-right">Poin</th>
+                  <th scope="col" className="px-2 py-2 text-right">{personal ? "Aksi" : "Poin"}</th>
                 </tr>
               </thead>
               <tbody>
                 {personal ? data.orders.map((order) => {
                   const completed = new Date(order.completed_at * 1000)
-                  const identifier = order.ticket_number || order.service_number
+                  const identifiers = [...new Set([order.ticket_number, order.service_number].filter(Boolean))]
                   return <tr key={order.id} className="border-b">
                     <td className="px-2 py-3">
-                      {order.can_open ? <Link to={`/orders/${order.id}`} state={{ dashboardReturn: returnPath }}
-                        className="font-medium text-primary underline-offset-4 hover:underline">#{order.id}</Link>
-                        : <span className="font-medium">#{order.id}</span>}
+                      <span className="font-medium">#{order.id}</span>
                       <span className="ml-1 text-xs text-muted-foreground">{order.type}</span>
-                      {identifier && <p className="wrap-anywhere text-xs text-muted-foreground">{identifier}</p>}
+                      {identifiers.map((identifier) => <p key={identifier}
+                        className="wrap-anywhere text-xs text-muted-foreground">{identifier}</p>)}
                       <p className="text-xs text-muted-foreground">{order.telegram_group}</p>
                     </td>
                     <td className="px-2 py-3 whitespace-nowrap">
@@ -139,7 +138,12 @@ function WorkDetails({ data, type, page, returnPath, onPage, onClear }: {
                         <span className="text-xs text-muted-foreground">{time.format(completed)} WIB</span>
                       </time>
                     </td>
-                    <td className="px-2 py-3 text-right tabular-nums">{number.format(order.points)}</td>
+                    <td className="px-2 py-3 text-right">
+                      {order.can_open ? <Link to={`/orders/${order.id}`} state={{ dashboardReturn: returnPath }}
+                        aria-label={`Detail order #${order.id}`}
+                        className={buttonVariants({ variant: "outline", size: "sm" })}>Detail</Link>
+                        : <span className="text-muted-foreground" aria-label="Detail tidak tersedia">—</span>}
+                    </td>
                   </tr>
                 }) : data.staff.map((worker) => <tr key={worker.id ?? "unassigned"} className="border-b">
                   <td className="px-2 py-3 wrap-anywhere">{worker.name}</td>
@@ -264,13 +268,16 @@ export default function DashboardPage() {
         </div>
 
         {data && <>
-          <section aria-label="Ringkasan hasil pekerjaan" className="grid grid-cols-2 gap-3">
-            {[["Order selesai", data.total], [data.scope === "team" ? "Poin tim" : "Poin saya", data.points]].map(([label, value]) =>
-              <Card key={label}><CardContent>
-                <h2 className="text-sm text-muted-foreground">{label}</h2>
-                <p className="mt-1 text-3xl font-semibold tabular-nums">{number.format(Number(value))}</p>
-              </CardContent></Card>,
-            )}
+          <section aria-label="Ringkasan hasil pekerjaan"
+            className={data.scope === "team" ? "grid grid-cols-2 gap-3" : undefined}>
+            <Card><CardContent>
+              <h2 className="text-sm text-muted-foreground">{data.scope === "team" ? "Order selesai" : "Total order selesai"}</h2>
+              <p className="mt-1 text-3xl font-semibold tabular-nums">{number.format(data.total)}</p>
+            </CardContent></Card>
+            {data.scope === "team" && <Card><CardContent>
+              <h2 className="text-sm text-muted-foreground">Poin tim</h2>
+              <p className="mt-1 text-3xl font-semibold tabular-nums">{number.format(data.points)}</p>
+            </CardContent></Card>}
           </section>
           <CompletionTrend data={data} period={period} />
           <Card>
